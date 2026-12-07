@@ -13,53 +13,8 @@
             # Get dimensions after subsetting
             post_dim <- dim(result)
             
-            # Check if rows (genes) changed
-            if (pre_dim[1] != post_dim[1]) {
-              # Generate log message if dimensions changed
-              timestamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
-              msgs <- list()
-              
-              genes_removed <- pre_dim[1] - post_dim[1]
-              percent_removed <- round(genes_removed / pre_dim[1] * 100)
-              msgs <- c(msgs, list(Time = timestamp, Operation = "subset", 
-              Message = paste0(
-                "removed ", genes_removed, " feature(s) (", percent_removed, "%), ",
-                post_dim[1], " feature(s) remaining"
-              ))) 
-
-              # Add the messages to log history if any
-              if (length(msgs) > 0) {
-                result@log_history <- dplyr::bind_rows(x@log_history, dplyr::bind_rows(msgs))
-              } else {
-                # Preserve existing log history
-                result@log_history <- x@log_history
-              }
-            }
-            
-            # Check if columns (samples) changed
-            if (pre_dim[2] != post_dim[2]) {
-              # Generate log message if dimensions changed
-              timestamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
-              msgs <- list()
-              
-              samples_removed <- pre_dim[2] - post_dim[2]
-              percent_removed <- round(samples_removed / pre_dim[2] * 100)
-              msgs <- c(msgs, list(Time = timestamp, Operation = "subset", 
-              Message = paste0(
-                "removed ", samples_removed, " observation(s) (", percent_removed, "%), ",
-                post_dim[2], " observation(s) remaining"
-              )))
-
-              # Add the messages to log history if any
-              if (length(msgs) > 0) {
-                result@log_history <- dplyr::bind_rows(result@log_history, dplyr::bind_rows(msgs))
-              } else {
-                # Preserve existing log history
-                result@log_history <- x@log_history
-              }
-            }
-            
-            return(result)
+            msgs <- .log_dimension_changes(pre_dim, post_dim, "subset", package = .base_class(x))
+            return(.update_log_history(result, x, msgs))
 }
 
 # `[`, `$<-` and `assays<-` use callNextMethod(), which has no parent to call
@@ -103,27 +58,29 @@ setMethod("[", signature = signature(x = "SingleCellExperimentLogged"), .logged_
             result <- callNextMethod(x, name, value)
             
             # Generate log message
-            timestamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+            pkg <- .base_class(x)
             if (is_new_column) {
-              msg <- list(Time = timestamp, Operation = "colData<-", 
-              Message = paste0(
-                "added new column '", name, "'"
-              ))
-            }else if(is_new_assay) {
-              msg <- list(Time = timestamp, Operation = "assays<-", 
-              Message = paste0(
-                "added new assay '", name, "'"
-              ))
-            }else {
-              msg <- list(Time = timestamp, Operation = "colData<-", 
-              Message = paste0(
-                "modified column '", name, "'"
-              ))
+              msg <- .format_log_message(
+                operation = "colData<-",
+                message = paste0("added new column '", name, "'"),
+                package = pkg
+              )
+            } else if (is_new_assay) {
+              msg <- .format_log_message(
+                operation = "assays<-",
+                message = paste0("added new assay '", name, "'"),
+                package = pkg
+              )
+            } else {
+              msg <- .format_log_message(
+                operation = "colData<-",
+                message = paste0("modified column '", name, "'"),
+                package = pkg
+              )
             }
             
             # Add the message to log history
-            result@log_history <- dplyr::bind_rows(x@log_history, dplyr::bind_rows(msg))
-            return(result)
+            return(.update_log_history(result, x, msg))
 }
 
 #' Assign column to colData using `$<-` for ExperimentLogged
@@ -178,25 +135,30 @@ setMethod("$<-", signature = signature(x = "SingleCellExperimentLogged"), .logge
   }
 
   # Generate log messages
-  timestamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+  pkg <- .base_class(x)
   log_messages <- list()
 
   # Log added columns (all in one message, capitalized, plural, colon)
   if (length(added_cols) > 0) {
-    msg <- list(Time = timestamp, Operation = "colData<-", 
-    Message = paste0(
-      "added ", length(added_cols), " new column(s): ",
-      paste(added_cols, collapse = ", ")
-    )) 
+    msg <- .format_log_message(
+      operation = "colData<-",
+      message = paste0(
+        "added ", length(added_cols), " new column(s): ",
+        paste(added_cols, collapse = ", ")
+      ),
+      package = pkg
+    )
     log_messages <- c(log_messages, list(msg))
   }
 
   # Log modified columns (one per column)
   if (length(modified_cols) > 0) {
     for (col in modified_cols) {
-      msg <- list(Time = timestamp, Operation = "colData<-", Message = paste0(
-        "modified column '", col, "'"
-      ))
+      msg <- .format_log_message(
+        operation = "colData<-",
+        message = paste0("modified column '", col, "'"),
+        package = pkg
+      )
       log_messages <- c(log_messages, list(msg))
     }
   }
@@ -205,11 +167,7 @@ setMethod("$<-", signature = signature(x = "SingleCellExperimentLogged"), .logge
   x@colData <- value
 
   # Update log history if there were changes
-  if (length(log_messages) > 0) {
-    x@log_history <- dplyr::bind_rows(x@log_history, dplyr::bind_rows(log_messages))
-  }
-
-  return(x)
+  return(.update_log_history(x, x, log_messages))
 }
 
 # Helper for rowData<- logging and update
@@ -235,25 +193,30 @@ setMethod("$<-", signature = signature(x = "SingleCellExperimentLogged"), .logge
   }
 
   # Generate log messages
-  timestamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+  pkg <- .base_class(x)
   log_messages <- list()
 
   # Log added columns (all in one message, capitalized, plural, colon)
   if (length(added_cols) > 0) {
-    msg <- list(Time = timestamp, Operation = "rowData<-", 
-    Message = paste0(
-      "added ", length(added_cols), " new column(s): ",
-      paste(added_cols, collapse = ", ")
-    )) 
+    msg <- .format_log_message(
+      operation = "rowData<-",
+      message = paste0(
+        "added ", length(added_cols), " new column(s): ",
+        paste(added_cols, collapse = ", ")
+      ),
+      package = pkg
+    )
     log_messages <- c(log_messages, list(msg))
   }
 
   # Log modified columns (one per column)
   if (length(modified_cols) > 0) {
     for (col in modified_cols) {
-      msg <- list(Time = timestamp, Operation = "rowData<-", Message = paste0(
-        "modified column '", col, "'"
-      ))
+      msg <- .format_log_message(
+        operation = "rowData<-",
+        message = paste0("modified column '", col, "'"),
+        package = pkg
+      )
       log_messages <- c(log_messages, list(msg))
     }
   }
@@ -262,14 +225,10 @@ setMethod("$<-", signature = signature(x = "SingleCellExperimentLogged"), .logge
   # mcols(rowRanges)), so let the parent class's rowData<- store it.
   plain <- .unlog(x)
   rowData(plain) <- value
-  x <- .relog(plain, x)
+  result <- .relog(plain, x)
 
   # Update log history if there were changes
-  if (length(log_messages) > 0) {
-    x@log_history <- dplyr::bind_rows(x@log_history, dplyr::bind_rows(log_messages))
-  }
-
-  return(x)
+  return(.update_log_history(result, x, log_messages))
 }
 
 #' Assign column to rowData using `rowData<-` for ExperimentLogged
@@ -322,37 +281,36 @@ setMethod("rowData<-", signature = signature(x = "ExperimentLogged", value = "DF
   }
 
   # Generate log messages
-  timestamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+  pkg <- .base_class(x)
   log_messages <- list()
 
   # Log added assays (all in one message, capitalized, plural, colon)
   if (length(added_assays) > 0) {
-    msg <- list(Time = timestamp, Operation = "assays<-",
-    Message = paste0(
-      "added ", length(added_assays), " new assay(s): ",
-      paste(added_assays, collapse = ", ")
-    ))
+    msg <- .format_log_message(
+      operation = "assays<-",
+      message = paste0(
+        "added ", length(added_assays), " new assay(s): ",
+        paste(added_assays, collapse = ", ")
+      ),
+      package = pkg
+    )
     log_messages <- c(log_messages, list(msg))
   }
 
   # Log modified assays (one per assay)
   if (length(modified_assays) > 0) {
     for (assay in modified_assays) {
-      msg <- list(Time = timestamp, Operation = "assays<-", Message = paste0(
-        "modified assay '", assay, "'"
-      ))
+      msg <- .format_log_message(
+        operation = "assays<-",
+        message = paste0("modified assay '", assay, "'"),
+        package = pkg
+      )
       log_messages <- c(log_messages, list(msg))
     }
   }
 
   # Update log history if there were changes
-  if (length(log_messages) > 0) {
-    result@log_history <- dplyr::bind_rows(x@log_history, dplyr::bind_rows(log_messages))
-  } else {
-    result@log_history <- x@log_history
-  }
-
-  return(result)
+  return(.update_log_history(result, x, log_messages))
 }
 
 #' Assign column to colData using `colData<-` for ExperimentLogged
@@ -430,26 +388,27 @@ setMethod("assays<-", signature = signature(x = "SingleCellExperimentLogged", va
   is_new_dim <- !(name %in% original_dims)
 
   # Generate log message
-  timestamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
   if (is_new_dim) {
-    msg <- list(Time = timestamp, Operation = "reducedDim<-",
-    Message = paste0(
-      "added new reduced dimension '", name, "' (", ncol(value), " dimension(s))"
-    ))
+    msg <- .format_log_message(
+      operation = "reducedDim<-",
+      message = paste0(
+        "added new reduced dimension '", name, "' (", ncol(value), " dimension(s))"
+      ),
+      package = "SingleCellExperiment"
+    )
   } else if (!identical(value, reducedDim(x, name))) {
-    msg <- list(Time = timestamp, Operation = "reducedDim<-",
-    Message = paste0(
-      "modified reduced dimension '", name, "'"
-    ))
+    msg <- .format_log_message(
+      operation = "reducedDim<-",
+      message = paste0("modified reduced dimension '", name, "'"),
+      package = "SingleCellExperiment"
+    )
   } else {
     # No changes detected, preserve log history
-    result@log_history <- x@log_history
-    return(result)
+    return(.update_log_history(result, x, list()))
   }
 
   # Add the message to log history
-  result@log_history <- dplyr::bind_rows(x@log_history, dplyr::bind_rows(msg))
-  return(result)
+  return(.update_log_history(result, x, msg))
 }
 
 #' Assign a matrix to a named reduced dimension using `reducedDim<-` for SingleCellExperimentLogged
@@ -508,37 +467,35 @@ setMethod("reducedDim<-", signature = signature(x = "SingleCellExperimentLogged"
   }
 
   # Generate log messages
-  timestamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
   log_messages <- list()
 
   # Log added reduced dimensions (all in one message, capitalized, plural, colon)
   if (length(added_dims) > 0) {
-    msg <- list(Time = timestamp, Operation = "reducedDims<-",
-    Message = paste0(
-      "added ", length(added_dims), " new reduced dimension(s): ",
-      paste(added_dims, collapse = ", ")
-    ))
+    msg <- .format_log_message(
+      operation = "reducedDims<-",
+      message = paste0(
+        "added ", length(added_dims), " new reduced dimension(s): ",
+        paste(added_dims, collapse = ", ")
+      ),
+      package = "SingleCellExperiment"
+    )
     log_messages <- c(log_messages, list(msg))
   }
 
   # Log modified reduced dimensions (one per dimension)
   if (length(modified_dims) > 0) {
     for (rd in modified_dims) {
-      msg <- list(Time = timestamp, Operation = "reducedDims<-", Message = paste0(
-        "modified reduced dimension '", rd, "'"
-      ))
+      msg <- .format_log_message(
+        operation = "reducedDims<-",
+        message = paste0("modified reduced dimension '", rd, "'"),
+        package = "SingleCellExperiment"
+      )
       log_messages <- c(log_messages, list(msg))
     }
   }
 
   # Update log history if there were changes
-  if (length(log_messages) > 0) {
-    result@log_history <- dplyr::bind_rows(x@log_history, dplyr::bind_rows(log_messages))
-  } else {
-    result@log_history <- x@log_history
-  }
-
-  return(result)
+  return(.update_log_history(result, x, log_messages))
 }
 
 #' Assign a List of matrices to reducedDims using `reducedDims<-` for SingleCellExperimentLogged

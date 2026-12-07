@@ -3,6 +3,10 @@
   if (is(x, "SingleCellExperiment")) "SingleCellExperiment" else "SummarizedExperiment"
 }
 
+.tidy_package <- function(x) {
+  if (is(x, "SingleCellExperiment")) "tidySingleCellExperiment" else "tidySummarizedExperiment"
+}
+
 .unlog <- function(x) as(x, .base_class(x), strict = TRUE)
 
 .relog <- function(obj, original) {
@@ -13,40 +17,52 @@
   format(Sys.time(), "%Y-%m-%d %H:%M:%S")
 }
 
-.format_log_message <- function(operation, message) {
+.format_log_message <- function(operation, message, package = NA_character_) {
   ts <- .get_timestamp()
   list(
     Time = ts,
-    Operation = operation, Message = message
+    Operation = operation,
+    Package = package,
+    Message = message
   )
 }
 
 .update_log_history <- function(result, original, messages) {
+  custom_citations <- attr(original@log_history, "custom_citations")
   if (length(messages) > 0) {
     result@log_history <- dplyr::bind_rows(original@log_history, dplyr::bind_rows(messages))
   } else {
     result@log_history <- original@log_history
   }
+  if (!is.null(custom_citations)) {
+    attr(result@log_history, "custom_citations") <- custom_citations
+  }
   return(result)
 }
 
-.log_dimension_changes <- function(pre_dim, post_dim, operation) {
+.log_dimension_changes <- function(pre_dim, post_dim, operation, package = NA_character_) {
   msgs <- list()
 
   if (pre_dim[1] != post_dim[1]) {
     genes_removed <- pre_dim[1] - post_dim[1]
     percent_removed <- round(genes_removed / pre_dim[1] * 100)
-    msgs <- c(msgs, list(.format_log_message(operation,
-     paste0("removed ", genes_removed, " feature(s) (", percent_removed, "%), ",
-             post_dim[1], " feature(s) remaining"))))
+    msgs <- c(msgs, list(.format_log_message(
+      operation,
+      paste0("removed ", genes_removed, " feature(s) (", percent_removed, "%), ",
+             post_dim[1], " feature(s) remaining"),
+      package = package
+    )))
   }
 
   if (pre_dim[2] != post_dim[2]) {
     samples_removed <- pre_dim[2] - post_dim[2]
     percent_removed <- round(samples_removed / pre_dim[2] * 100)
-    msgs <- c(msgs, list(.format_log_message(operation,
+    msgs <- c(msgs, list(.format_log_message(
+      operation,
       paste0("removed ", samples_removed, " observation(s) (", percent_removed, "%), ",
-             post_dim[2], " observation(s) remaining"))))
+             post_dim[2], " observation(s) remaining"),
+      package = package
+    )))
   }
 
   return(msgs)
@@ -74,7 +90,12 @@
 #'   result
 #' }
 log_start <- function(se) {
-  empty <- tibble(Time = character(), Operation = character(), Message = character())
+  empty <- tibble(
+    Time = character(),
+    Operation = character(),
+    Package = character(),
+    Message = character()
+  )
   cls <- if (is(se, "SingleCellExperiment")) "SingleCellExperimentLogged"
          else if (is(se, "SummarizedExperiment")) "SummarizedExperimentLogged"
          else stop("Input must be a SummarizedExperiment or SingleCellExperiment.")
@@ -151,7 +172,7 @@ filter.SummarizedExperimentLogged <- function(.data, ...) {
             post_dim <- dim(result)
 
             # Generate log messages for dimension changes
-            msgs <- .log_dimension_changes(pre_dim, post_dim, "filter")
+            msgs <- .log_dimension_changes(pre_dim, post_dim, "filter", package = .tidy_package(.data))
 
             # Update log history
             return(.update_log_history(result, .data, msgs))
@@ -217,10 +238,18 @@ mutate.SummarizedExperimentLogged <- function(.data, ...) {
             
             # Generate log message
             if (length(new_cols) > 0) {
-              msg <- .format_log_message(operation="mutate", message=paste0("added ", length(new_cols), " new column(s): ",
-             paste(new_cols, collapse = ", ")))
+              msg <- .format_log_message(
+                operation = "mutate",
+                message = paste0("added ", length(new_cols), " new column(s): ",
+                                 paste(new_cols, collapse = ", ")),
+                package = .tidy_package(.data)
+              )
             } else if (length(modified_cols) > 0) {
-              msg <- .format_log_message(operation="mutate", message=paste0("modified column(s): ", paste(modified_cols, collapse = ", ")))
+              msg <- .format_log_message(
+                operation = "mutate",
+                message = paste0("modified column(s): ", paste(modified_cols, collapse = ", ")),
+                package = .tidy_package(.data)
+              )
             } else {
               # No changes detected, preserve log history
               return(.update_log_history(result, .data, character(0)))
@@ -285,10 +314,12 @@ select.SummarizedExperimentLogged <- function(.data, ...) {
             
             # Generate log message
             if (diff > 0) {
-              msgs <- .format_log_message(operation="select", 
-              message=paste0("removed ", diff , " (",round((diff / length(pre_cols_data)) * 100),"%), ",
-                     length(post_cols_data), " column(s) remaining"
-                     ))
+              msgs <- .format_log_message(
+                operation = "select",
+                message = paste0("removed ", diff, " (", round((diff / length(pre_cols_data)) * 100), "%), ",
+                                 length(post_cols_data), " column(s) remaining"),
+                package = .tidy_package(.data)
+              )
             } else {
               # No changes detected, preserve log history
               return(.update_log_history(result, .data, character(0)))
@@ -353,14 +384,17 @@ extract.SummarizedExperimentLogged <- function(data, col, into, regex = "([[:aln
             
             # Generate log message
             if (length(new_cols) > 0) {
-              msg <- .format_log_message(operation="extract", 
-              message=sprintf("extracted '%s' into %s: %s%s",
-                        col_name,
-                        ifelse(length(new_cols) > 1, "columns", "column"),
-                        paste(new_cols, collapse = ", "),
-                        if (remove && col_name %in% post_cols) "" 
-                        else if (remove) " (original removed)" 
-                        else " (original kept)"))
+              msg <- .format_log_message(
+                operation = "extract",
+                message = sprintf("extracted '%s' into %s: %s%s",
+                                  col_name,
+                                  ifelse(length(new_cols) > 1, "columns", "column"),
+                                  paste(new_cols, collapse = ", "),
+                                  if (remove && col_name %in% post_cols) ""
+                                  else if (remove) " (original removed)"
+                                  else " (original kept)"),
+                package = "tidyr"
+              )
               return(.update_log_history(result, data, msg))
             }
             
@@ -417,11 +451,13 @@ slice.SummarizedExperimentLogged <- function(.data, ..., .preserve = FALSE) {
             if (pre_nrow != post_nrow) {
               #removed <- setdiff(pre_rownames, post_rownames)
               n_removed <- pre_nrow - post_nrow
-              msg <- .format_log_message(operation="slice",
-                message=sprintf("kept %d/%d rows (%.1f%%)%s",
-                        post_nrow, pre_nrow,
-                        100 * post_nrow / pre_nrow,
-                        paste("; removed", n_removed, "rows"))
+              msg <- .format_log_message(
+                operation = "slice",
+                message = sprintf("kept %d/%d rows (%.1f%%)%s",
+                                  post_nrow, pre_nrow,
+                                  100 * post_nrow / pre_nrow,
+                                  paste("; removed", n_removed, "rows")),
+                package = .tidy_package(.data)
               )
             } else {
               msg <- character(0)
