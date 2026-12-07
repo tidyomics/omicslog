@@ -117,6 +117,64 @@ print(result_base@log_history,width=Inf)
 #> 4 2026-05-19 16:34:15 subset    removed 63676 genes (100%), 1 genes remaining
 ```
 
+## Custom Logs and Bibliography
+
+Append custom steps with `add_log()` and extract citations mapped to each operation with `get_bibliography()`:
+
+``` r
+result_bib <-
+  airway |>
+  log_start() |>
+  filter(dex == "untrt") |>
+  mutate(dex_upper = toupper(dex)) |>
+  add_log(
+    operation = "normalize",
+    message = "log2 normalized counts",
+    package = "SummarizedExperiment"
+  )
+
+# Citations mapped to operations as a tibble
+get_bibliography(result_bib)
+#> # A tibble: 3 × 4
+#>   Package                  Operations     Citation                        BibTeX
+#>   <chr>                    <chr>          <chr>                           <chr> 
+#> 1 omicslog                 log_start      "Henao J, Mangiola S (2026). _… "@Man…
+#> 2 tidySummarizedExperiment filter, mutate "Hutchison W, Keyes T, The tid… "@Art…
+#> 3 SummarizedExperiment     normalize      "Morgan M, Obenchain V, Hester… "@Man…
+
+# BibTeX output with operation headers
+get_bibliography(result_bib, format = "bibtex")
+#> % Operations: log_start
+#> @Manual{,
+#>   title = {omicslog: Logging for High-Throughput Omics Data Analysis},
+#>   author = {Juan David Henao and Stefano Mangiola},
+#>   year = {2026},
+#>   note = {R package version 0.99.1},
+#>   url = {https://github.com/tidyomics/omicslog},
+#> }
+#>
+#> % Operations: filter, mutate
+#> @Article{,
+#>   title = {The tidyomics ecosystem: enhancing omic data analyses},
+#>   author = {W.J. Hutchison and T.J. Keyes and {The tidyomics Consortium}},
+#>   journal = {Nature Methods},
+#>   year = {2024},
+#>   volume = {21},
+#>   pages = {1166-1170},
+#>   doi = {10.1038/s41592-024-02299-2},
+#>   url = {https://doi.org/10.1038/s41592-024-02299-2},
+#> }
+#>
+#> % Operations: normalize
+#> @Manual{,
+#>   title = {SummarizedExperiment: A container (S4 class) for matrix-like assays},
+#>   author = {Martin Morgan and Valerie Obenchain and Jim Hester and Hervé Pagès},
+#>   year = {2025},
+#>   note = {R package version 1.40.0},
+#>   url = {https://bioconductor.org/packages/SummarizedExperiment},
+#> }
+```
+
 # Session Info
 
 ``` r
