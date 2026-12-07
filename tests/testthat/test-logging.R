@@ -2,7 +2,7 @@ test_that("log_start creates the right class with an empty log", {
   se_logged <- logged_pasilla()
   expect_s4_class(se_logged, "SummarizedExperimentLogged")
   expect_s4_class(se_logged, "ExperimentLogged")
-  expect_named(se_logged@log_history, c("Time", "Operation", "Message"))
+  expect_named(se_logged@log_history, c("Time", "Operation", "Package", "Message"))
   expect_equal(nrow(se_logged@log_history), 0)
 
   sce_logged <- logged_pbmc()

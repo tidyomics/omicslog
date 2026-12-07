@@ -6,11 +6,14 @@ S3method(filter,SingleCellExperimentLogged)
 S3method(filter,SummarizedExperimentLogged)
 S3method(mutate,SingleCellExperimentLogged)
 S3method(mutate,SummarizedExperimentLogged)
+S3method(print,omicslog_bibtex)
 S3method(select,SingleCellExperimentLogged)
 S3method(select,SummarizedExperimentLogged)
 S3method(slice,SingleCellExperimentLogged)
 S3method(slice,SummarizedExperimentLogged)
+export(add_log)
 export(filter, mutate, select, slice, extract)
+export(get_bibliography)
 export(log_start)
 exportClasses(ExperimentLogged)
 exportClasses(SingleCellExperimentLogged)
@@ -27,36 +30,29 @@ import(SingleCellExperiment)
 import(SummarizedExperiment)
 import(methods)
 importFrom(BiocGenerics,colnames)
-importFrom(SingleCellExperiment,
-  "reducedDim<-",
-  "reducedDims<-",
-  reducedDim,
-  reducedDimNames,
-  reducedDims
-)
-importFrom(SummarizedExperiment,
-  "colData<-",
-  colData
-)
-importFrom(dplyr,
-  filter,
-  mutate,
-  select,
-  slice
-)
-importFrom(methods,
-  callNextMethod,
-  new,
-  setClass,
-  setMethod
-)
-importFrom(rlang,
-  as_name,
-  enquo,
-  enquos
-)
-importFrom(tibble,
-  as_tibble,
-  tibble
-)
+importFrom(SingleCellExperiment,"reducedDim<-")
+importFrom(SingleCellExperiment,"reducedDims<-")
+importFrom(SingleCellExperiment,reducedDim)
+importFrom(SingleCellExperiment,reducedDimNames)
+importFrom(SingleCellExperiment,reducedDims)
+importFrom(SummarizedExperiment,"colData<-")
+importFrom(SummarizedExperiment,colData)
+importFrom(dplyr,filter)
+importFrom(dplyr,mutate)
+importFrom(dplyr,select)
+importFrom(dplyr,slice)
+importFrom(methods,callNextMethod)
+importFrom(methods,new)
+importFrom(methods,setClass)
+importFrom(methods,setMethod)
+importFrom(rlang,as_name)
+importFrom(rlang,caller_env)
+importFrom(rlang,enquo)
+importFrom(rlang,enquos)
+importFrom(tibble,as_tibble)
+importFrom(tibble,tibble)
 importFrom(tidyr,extract)
+importFrom(utils,citation)
+importFrom(utils,packageDescription)
+importFrom(utils,packageName)
+importFrom(utils,toBibtex)
